@@ -1,7 +1,13 @@
+import os
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent / "books.db"
+DB_PATH = Path(
+    os.environ.get(
+        "CATALOG_DB_PATH",
+        str(Path(__file__).resolve().parent / "books.db")
+    )
+)
 
 BOOKS = [
     (1, "How to get a good grade in DOS in 40 minutes a day",
