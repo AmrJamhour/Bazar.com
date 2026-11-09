@@ -246,3 +246,45 @@ matches returned an empty JSON list, and existing
 books were retrieved successfully.
 
 These requests did not modify inventory or create orders.
+
+10. ORDER SERVICE FAILURE HANDLING
+----------------------------------
+
+Test scenario:
+Catalog was stopped before sending a purchase request
+through the Frontend service.
+
+Command:
+docker compose stop catalog
+
+Request:
+POST /purchase/4
+
+Observed response:
+HTTP 503 SERVICE UNAVAILABLE
+
+{
+  "error": "Catalog service unavailable"
+}
+
+Recovery command:
+docker compose start catalog
+
+Verification:
+All three Docker containers returned to the Up state.
+
+Book #4 stock after recovery:
+12
+
+Total orders after recovery:
+3
+
+Conclusion:
+The purchase request was rejected while Catalog was
+unavailable. No new order was recorded, and inventory
+remained unchanged.
+
+Limitation:
+This test does not cover failure after a successful
+stock decrement or uncertain outcomes caused by
+network timeouts.
