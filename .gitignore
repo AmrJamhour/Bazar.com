@@ -28,3 +28,6 @@ Thumbs.db
 
 # Local database backups
 backups/
+
+# Generated report HTML
+docs/design-report.html
