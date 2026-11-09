@@ -1,0 +1,196 @@
+BAZAR.COM - LAB 1
+Sample Execution and Test Results
+=================================
+
+1. DEPLOYMENT
+-------------
+
+Command:
+docker compose up -d
+
+Result:
+Three Docker containers started successfully:
+- catalog
+- order
+- frontend
+
+Frontend endpoint:
+http://127.0.0.1:5000
+
+
+2. CATALOG SERVICE
+------------------
+
+Request:
+GET /info/2
+
+Observed response:
+HTTP 200
+
+{
+  "id": 2,
+  "price": 50.0,
+  "quantity": 4,
+  "title": "RPCs for Noobs",
+  "topic": "distributed systems"
+}
+
+Request:
+GET /info/99
+
+Observed response:
+HTTP 404
+
+{
+  "error": "Book not found"
+}
+
+
+3. DATABASE PERSISTENCE
+-----------------------
+
+Commands:
+docker compose down
+docker compose up -d
+
+Result:
+Book #2 quantity remained 4.
+Total recorded orders remained 1.
+
+Conclusion:
+Catalog and Order database records persisted
+after Docker containers were recreated.
+
+
+4. CONCURRENT PURCHASE TEST
+---------------------------
+
+Test command:
+python tests/test_concurrency.py
+
+Initial stock:
+1
+
+Observed results:
+
+Request 1: HTTP 200
+{
+  "book_id": 4,
+  "message": "bought book Cooking for the Impatient Undergrad",
+  "order_id": 3,
+  "price": 30.0,
+  "remaining_quantity": 0
+}
+
+Request 2: HTTP 409
+{
+  "error": "Book out of stock"
+}
+
+Final stock: 0
+Successful purchases: 1
+Rejected purchases: 1
+
+CONCURRENCY TEST PASSED
+
+
+5. ORDER DATABASE VERIFICATION
+------------------------------
+
+Book 4 orders:
+[(2, 4, 'completed'), (3, 4, 'completed')]
+
+Total orders:
+3
+
+Conclusion:
+The concurrent purchase test produced one additional
+completed order for Book #4.
+
+No overselling was observed in this test scenario.
+
+
+6. TEST ENVIRONMENT
+-------------------
+
+Operating System:
+Ubuntu Linux running under WSL2
+
+Deployment:
+Docker Compose
+
+Services:
+Catalog, Order, Frontend
+
+Web framework:
+Flask
+
+Production HTTP server:
+Gunicorn
+
+Database:
+SQLite
+
+Communication:
+HTTP REST APIs
+
+
+7. KNOWN TEST LIMITATIONS
+------------------------
+
+The concurrency test demonstrates one successful
+two-request scenario. It does not prove correctness
+under every possible concurrent workload.
+
+Database transactions protect stock updates within
+the Catalog service, but Catalog and Order do not
+share a distributed transaction.
+
+A failure between stock decrement and order recording
+may leave the two databases inconsistent.
+
+8. FAILURE HANDLING AND RECOVERY
+-------------------------------
+
+Test scenario:
+Catalog service was stopped while Frontend remained running.
+
+Command:
+docker compose stop catalog
+
+Request:
+GET /search/distributed%20systems
+
+Observed response:
+HTTP 503 SERVICE UNAVAILABLE
+
+{
+  "error": "Backend service unavailable"
+}
+
+Recovery command:
+docker compose start catalog
+
+Verification request:
+GET /info/4
+
+Observed response:
+HTTP 200 OK
+
+{
+  "id": 4,
+  "price": 30.0,
+  "quantity": 12,
+  "title": "Cooking for the Impatient Undergrad",
+  "topic": "undergraduate school"
+}
+
+Conclusion:
+Frontend returned a controlled HTTP 503 response when
+Catalog was unavailable. After Catalog restarted,
+the application successfully served requests again.
+
+Limitation:
+This test covers Catalog unavailability during a
+read request. It does not cover every service failure
+or partial purchase transaction.
