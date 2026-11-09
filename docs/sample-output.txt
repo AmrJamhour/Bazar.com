@@ -194,3 +194,55 @@ Limitation:
 This test covers Catalog unavailability during a
 read request. It does not cover every service failure
 or partial purchase transaction.
+
+9. FINAL REST API VALIDATION
+---------------------------
+
+Test 1: Request a non-existing book
+
+Request:
+GET /info/999
+
+Observed response:
+HTTP 404 NOT FOUND
+
+{
+  "error": "Book not found"
+}
+
+
+Test 2: Search for a non-existing topic
+
+Request:
+GET /search/nonexistent-topic
+
+Observed response:
+HTTP 200 OK
+
+[]
+
+
+Test 3: Retrieve an existing book
+
+Request:
+GET /info/4
+
+Observed response:
+HTTP 200 OK
+
+{
+  "id": 4,
+  "price": 30.0,
+  "quantity": 12,
+  "title": "Cooking for the Impatient Undergrad",
+  "topic": "undergraduate school"
+}
+
+
+Conclusion:
+All three REST API validation checks passed.
+Missing books returned HTTP 404, searches with no
+matches returned an empty JSON list, and existing
+books were retrieved successfully.
+
+These requests did not modify inventory or create orders.
