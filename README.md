@@ -3,7 +3,7 @@
 **Distributed and Operating Systems — Fall 2026**
 **Lab 1: Multi-tier Online Book Store**
 
-Bazar.com is a distributed online bookstore built using three independent REST-based microservices. The project demonstrates service-to-service communication, persistent data storage, Docker-based deployment, and basic concurrency handling.
+Bazar.com is a distributed online bookstore using a two-tier architecture with three independent REST-based microservices: one Frontend service and two backend services, Catalog and Order. The project demonstrates service-to-service communication, persistent data storage, Docker-based deployment, and basic concurrency handling.
 
 ## 1. System Architecture
 
@@ -247,4 +247,4 @@ Potential improvements include automated integration and failure tests, improved
 
 Lab 1 core functionality, Docker deployment, persistence verification, and a controlled concurrency test have been implemented.
 
-Additional validation and final submission checks remain in progress.
+Core REST operations, Docker deployment, database persistence, and controlled purchase concurrency have been verified. Execution evidence is provided in `docs/sample-output.txt`, with the final design report in `docs/design-report.pdf`.

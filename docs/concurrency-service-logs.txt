@@ -1,0 +1,25 @@
+catalog-1  | [2026-11-14 15:04:48 +0000] [1] [INFO] Starting gunicorn 25.3.0
+catalog-1  | [2026-11-14 15:04:48 +0000] [1] [INFO] Listening at: http://0.0.0.0:5001 (1)
+catalog-1  | [2026-11-14 15:04:48 +0000] [1] [INFO] Using worker: sync
+catalog-1  | [2026-11-14 15:04:48 +0000] [7] [INFO] Booting worker with pid: 7
+catalog-1  | [2026-11-14 15:04:48 +0000] [8] [INFO] Booting worker with pid: 8
+catalog-1  | [2026-11-14 15:04:48 +0000] [1] [INFO] Control socket listening at /root/.gunicorn/gunicorn.ctl
+catalog-1  | INFO:app:Catalog book info requested: 4
+catalog-1  | INFO:app:Catalog book info requested: 4
+catalog-1  | INFO:app:Catalog update requested for book: 4
+catalog-1  | INFO:app:Catalog book updated: id=4, price=30.0, quantity=1
+catalog-1  | INFO:app:Catalog book info requested: 4
+catalog-1  | INFO:app:Catalog book info requested: 4
+catalog-1  | INFO:app:Catalog update requested for book: 4
+catalog-1  | INFO:app:Catalog update requested for book: 4
+catalog-1  | INFO:app:Catalog book updated: id=4, price=30.0, quantity=0
+catalog-1  | WARNING:app:Insufficient stock for book 4: current=0, change=-1
+catalog-1  | INFO:app:Catalog book info requested: 4
+catalog-1  | INFO:app:Catalog book info requested: 4
+order-1    | [2026-11-14 15:04:48 +0000] [1] [INFO] Starting gunicorn 25.3.0
+order-1    | [2026-11-14 15:04:48 +0000] [1] [INFO] Listening at: http://0.0.0.0:5002 (1)
+order-1    | [2026-11-14 15:04:48 +0000] [1] [INFO] Using worker: sync
+order-1    | [2026-11-14 15:04:48 +0000] [7] [INFO] Booting worker with pid: 7
+order-1    | [2026-11-14 15:04:49 +0000] [8] [INFO] Booting worker with pid: 8
+order-1    | [2026-11-14 15:04:49 +0000] [1] [INFO] Control socket listening at /root/.gunicorn/gunicorn.ctl
+order-1    | INFO:app:bought book Cooking for the Impatient Undergrad (order 1)

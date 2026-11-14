@@ -288,3 +288,125 @@ Limitation:
 This test does not cover failure after a successful
 stock decrement or uncertain outcomes caused by
 network timeouts.
+
+
+11. FINAL VERIFICATION - NOVEMBER 14, 2026
+------------------------------------------
+
+A. HOST OPERATING SYSTEM REST TESTS
+
+Client: Windows PowerShell
+Target: http://127.0.0.1:5000
+
+GET /search/distributed%20systems
+Result: HTTP 200, two matching books
+
+GET /search/undergraduate%20school
+Result: HTTP 200, two matching books
+
+GET /info/2
+Result: HTTP 200, price 50, quantity 4
+
+GET /info/999
+Result: HTTP 404, Book not found
+
+GET /search/nonexistent
+Result: HTTP 200, empty JSON array
+
+All five read-only API tests passed.
+
+
+B. SUCCESSFUL PURCHASE VERIFICATION
+
+POST /purchase/999
+Result: HTTP 404, Book not found
+
+Book #1 quantity before purchase: 10
+
+POST /purchase/1
+Result: HTTP 200
+Order ID: 4
+Message: bought book How to get a good grade in DOS in 40 minutes a day
+
+Book #1 quantity after purchase: 9
+Total recorded orders: 4
+
+Catalog, Frontend, and Order logs confirmed the workflow.
+
+
+C. DATABASE PERSISTENCE
+
+Command:
+docker compose restart
+
+Result:
+All three containers restarted successfully.
+
+Book #1 quantity remained 9.
+The Order database retained four completed records.
+
+Persistence across container restart: PASSED.
+
+
+D. ISOLATED CATALOG UPDATE TESTS
+
+The Catalog application was tested against a temporary
+SQLite database.
+
+Results:
+- Initial price 50, quantity 10
+- Price updated to 55
+- Stock increased from 10 to 13
+- Stock decreased from 13 to 11
+- Excessive decrement rejected with HTTP 409
+- Rejected operation left quantity unchanged
+
+All six isolated Catalog tests passed.
+
+The original application database was not modified.
+
+
+E. ISOLATED FULL PURCHASE CONCURRENCY TEST
+
+Separate Docker Compose project:
+bazar_lab11_20261114
+
+The test used the real Frontend Flask route through
+Flask's test client, followed by HTTP requests to
+the isolated Order and Catalog containers.
+
+Book #4 initial test stock: 1
+
+Request 1: HTTP 200
+Request 2: HTTP 409
+
+Final stock: 0
+Additional purchase: HTTP 409
+
+Isolated Order database:
+Exactly one completed order for Book #4.
+
+FULL PURCHASE CONCURRENCY TEST PASSED.
+ORDER DATABASE TEST PASSED.
+
+Only one purchase succeeded.
+No overselling was observed in the tested scenario.
+
+Service-side logs:
+docs/concurrency-service-logs.txt
+
+The isolated test containers and volumes were removed.
+The original Bazar.com containers remained running.
+
+
+F. KNOWN LIMITATIONS
+
+These tests do not prove correctness for all workloads.
+
+Catalog stock decrement and Order record insertion
+are separate database operations. There is no shared
+distributed transaction or automatic compensation
+for failures occurring between the two operations.
+
+The Frontend test used Flask's test client rather
+than concurrent requests through Frontend Gunicorn.

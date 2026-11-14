@@ -7,7 +7,7 @@
 
 ### 1. Introduction
 
-Bazar.com is a distributed online bookstore implemented using a three-tier microservice architecture. The system allows clients to search for books by topic, retrieve information about a specific book, and purchase available books through REST APIs.
+Bazar.com is a distributed online bookstore implemented using a two-tier web architecture with three independent microservices. The system allows clients to search for books by topic, retrieve information about a specific book, and purchase available books through REST APIs.
 
 The main objective is to demonstrate communication between independently running services, persistent storage, and basic concurrent request handling.
 
@@ -77,7 +77,7 @@ The two databases are maintained separately to preserve service responsibilities
 
 Docker named volumes store the database files outside the containers' writable layers. This allows the application data to survive container deletion and recreation.
 
-Persistence was verified by stopping and recreating all three containers using Docker Compose. The previously modified stock quantity and recorded orders remained available after the restart.
+Persistence was verified in the latest audit using `docker compose restart`: Book #1 retained a quantity of 9 and the Order database retained four completed records. An earlier container-recreation test is documented in `docs/sample-output.txt`.
 
 ### 5. Concurrency and Consistency
 
@@ -160,6 +160,6 @@ Additional improvements include automated integration tests, health checks, stru
 
 Bazar.com demonstrates a functional three-service distributed bookstore with REST-based communication, persistent SQLite storage, and basic concurrency protection.
 
-The implementation successfully ran inside three Docker containers, preserved data across container recreation, and handled the tested competing-purchase scenario without overselling.
+The implementation successfully ran inside three Docker containers, preserved data across container restarts, and handled the tested competing-purchase scenario without overselling.
 
 The design also illustrates important distributed-systems trade-offs involving service isolation, database consistency, synchronous communication, and failure handling.
