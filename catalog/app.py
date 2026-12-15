@@ -83,8 +83,17 @@ def sync_with_peer():
     try:
         response = requests.get(f"{PEER_URL}/replicate", timeout=2)
         response.raise_for_status()
-        changed = apply_newer_books(response.json())
         peer_is_up = True
+
+        # Same rule as every write: no confirmed invalidation, no change.
+        # Skipped books are tried again at the next check.
+        ours = {book["id"]: book["version"] for book in read_all_books()}
+        newer = [
+            book for book in response.json()
+            if book["version"] > ours.get(book["id"], 0)
+            and invalidate_cache(book["id"], book["version"])
+        ]
+        changed = apply_newer_books(newer)
 
         if changed:
             app.logger.info("Caught up with peer: %s books changed", changed)
@@ -147,6 +156,15 @@ def receive_books():
     app.logger.info("Replica write received: %s books changed", changed)
 
     return jsonify({"changed": changed}), 200
+
+
+# Used by the frontend to check that this replica can serve requests
+@app.route("/health", methods=["GET"])
+def health():
+    with sqlite3.connect(DB_PATH, timeout=2) as conn:
+        conn.execute("SELECT 1 FROM books LIMIT 1")
+
+    return jsonify({"status": "ok"}), 200
 
 
 # Search for books by topic

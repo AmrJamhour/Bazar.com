@@ -44,6 +44,11 @@ class LRUCache:
 
             return True, None
 
+    def min_version(self, key):
+        """Oldest version that is still correct (0 if never changed)."""
+        with self.lock:
+            return self.min_versions.get(key, 0)
+
     def invalidate(self, key, new_version):
         """Remove an item and refuse any version older than new_version."""
         with self.lock:

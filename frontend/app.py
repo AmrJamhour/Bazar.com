@@ -6,18 +6,19 @@ from uuid import uuid4
 import requests
 from flask import Flask, jsonify, request
 
+from balancer import RoundRobin, replica_name
 from cache import LRUCache
 
 app = Flask(__name__)
 logging.basicConfig(level=logging.INFO)
 
-CATALOG_URL = os.environ.get(
-    "CATALOG_URL", "http://127.0.0.1:5001"
-).rstrip("/")
-
-ORDER_URL = os.environ.get(
-    "ORDER_URL", "http://127.0.0.1:5002"
-).rstrip("/")
+# Each service has its own balancer, so their turns are independent
+catalogs = RoundRobin(
+    os.environ.get("CATALOG_URLS", "http://127.0.0.1:5001")
+)
+orders = RoundRobin(
+    os.environ.get("ORDER_URLS", "http://127.0.0.1:5002")
+)
 
 # The cache can be turned off to measure performance without it
 CACHE_ENABLED = os.environ.get("CACHE_ENABLED", "true").lower() == "true"
@@ -28,35 +29,58 @@ cache = LRUCache(int(os.environ.get("CACHE_CAPACITY", "5")))
 backend_slots = BoundedSemaphore(48)
 
 
-def forward_request(service_url, path, method="GET", body=None,
-                    headers=None):
+# Send a request to one replica. If it gives no answer, try the next one.
+# This is safe for writes too, because every write carries a unique ID and
+# the backends ignore an ID they have already completed.
+def forward_request(balancer, path, method="GET", body=None,
+                    headers=None, timeout=5, min_version=0):
     if not backend_slots.acquire(blocking=False):
         return jsonify({"error": "Server busy, try again"}), 503
 
+    old_answer = None
+
     try:
-        response = requests.request(
-            method,
-            f"{service_url}{path}",
-            json=body,
-            headers=headers,
-            timeout=20
-        )
+        for url in balancer.choose():
+            name = replica_name(url)
 
-        data = response.json()
+            try:
+                result = requests.request(
+                    method, f"{url}{path}",
+                    json=body, headers=headers, timeout=timeout
+                )
+                data = result.json()
 
-        return jsonify(data), response.status_code
+            except (requests.RequestException, ValueError) as error:
+                app.logger.warning(
+                    "FAILOVER: no answer from %s for %s %s (%s)",
+                    name, method, path, type(error).__name__
+                )
 
-    except requests.RequestException:
-        app.logger.exception("Backend service unavailable")
-        return jsonify({
-            "error": "Backend service unavailable"
-        }), 503
+                if isinstance(error, requests.ConnectionError):
+                    balancer.mark(url, False)
+                continue
 
-    except ValueError:
-        app.logger.exception("Invalid backend response")
-        return jsonify({
-            "error": "Invalid backend response"
-        }), 502
+            balancer.count(url)
+            app.logger.info("%s %s handled by %s", method, path, name)
+
+            response = jsonify(data)
+            response.headers["X-Served-By"] = name
+            answer = (response, result.status_code)
+
+            # This replica has not received the latest write yet
+            if result.ok and min_version and data["version"] < min_version:
+                app.logger.info("Old version from %s, trying another", name)
+                old_answer = answer
+                continue
+
+            return answer
+
+        # Nobody had the latest version: the write is still in progress, or
+        # the replica that has it is down. An old answer beats no answer.
+        if old_answer is not None:
+            return old_answer
+
+        return jsonify({"error": "Backend service unavailable"}), 503
 
     finally:
         backend_slots.release()
@@ -67,7 +91,7 @@ def search(topic):
     app.logger.info("Search requested: %s", topic)
 
     return forward_request(
-        CATALOG_URL,
+        catalogs,
         f"/search/{requests.utils.quote(topic, safe='')}"
     )
 
@@ -82,14 +106,17 @@ def info(item_id):
 
         if book is not None:
             app.logger.info("Cache HIT: book %s", item_id)
-            return jsonify(book), 200
+            response = jsonify(book)
+            response.headers["X-Served-By"] = "cache"
+            return response, 200
 
         app.logger.info("Cache MISS: book %s", item_id)
 
     # Step 2: Not cached, so ask the Catalog
     response, status = forward_request(
-        CATALOG_URL,
-        f"/info/{item_id}"
+        catalogs,
+        f"/info/{item_id}",
+        min_version=cache.min_version(item_id)
     )
 
     # Step 3: Save only successful answers that are not already old
@@ -127,13 +154,28 @@ def invalidate(item_id):
 @app.route("/update/<int:item_id>", methods=["PUT"])
 def update(item_id):
     app.logger.info("Update requested: %s", item_id)
+    body = request.get_json(silent=True)
+
+    # A unique ID makes the update safe to retry on the other replica
+    if body and isinstance(body, dict):
+        body.setdefault("operation_id", str(uuid4()))
 
     return forward_request(
-        CATALOG_URL,
+        catalogs,
         f"/update/{item_id}",
         method="PUT",
-        body=request.get_json(silent=True)
+        body=body,
+        timeout=20
     )
+
+
+# Show which replicas are up and how many requests each one handled
+@app.route("/replicas", methods=["GET"])
+def replicas():
+    return jsonify({
+        "catalog": catalogs.status(),
+        "order": orders.status()
+    }), 200
 
 
 # Show what is in the cache, for testing and measurements
@@ -149,10 +191,11 @@ def purchase(item_id):
     app.logger.info("Purchase requested: %s (key %s)", item_id, key)
 
     return forward_request(
-        ORDER_URL,
+        orders,
         f"/purchase/{item_id}",
         method="POST",
-        headers={"Idempotency-Key": key}
+        headers={"Idempotency-Key": key},
+        timeout=20
     )
 
 

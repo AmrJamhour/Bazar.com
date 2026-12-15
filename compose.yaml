@@ -62,8 +62,8 @@ services:
   frontend:
     build: ./frontend
     environment:
-      CATALOG_URL: http://catalog-1:5001
-      ORDER_URL: http://order-1:5002
+      CATALOG_URLS: http://catalog-1:5001,http://catalog-2:5001
+      ORDER_URLS: http://order-1:5002,http://order-2:5002
       CACHE_ENABLED: "true"
       CACHE_CAPACITY: "5"
     ports:

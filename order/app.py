@@ -9,7 +9,7 @@ import requests
 from flask import Flask, jsonify, request
 
 from database import (
-    add_missing_orders, find_order, init_db, read_orders, save_order
+    DB_PATH, add_missing_orders, find_order, init_db, read_orders, save_order
 )
 
 app = Flask(__name__)
@@ -85,6 +85,15 @@ def sync_forever():
 
 if PEER_URL:
     Thread(target=sync_forever, daemon=True).start()
+
+
+# Used by the frontend to check that this replica can serve requests
+@app.route("/health", methods=["GET"])
+def health():
+    with sqlite3.connect(DB_PATH, timeout=2) as conn:
+        conn.execute("SELECT 1 FROM orders LIMIT 1")
+
+    return jsonify({"status": "ok"}), 200
 
 
 # List all orders. The other replica also uses this to catch up.
