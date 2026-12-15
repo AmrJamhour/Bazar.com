@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" role="img" aria-label="Lab 2 architecture" font-family="system-ui, Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 Z" fill="#555"/></marker>
+  </defs>
+  <rect width="720" height="300" fill="#fff"/>
+  <g fill="none" stroke="#555" stroke-width="1.5">
+    <path d="M360,34 V50" marker-end="url(#a)"/>
+    <path d="M290,112 L170,168" marker-end="url(#a)"/>
+    <path d="M430,112 L550,168" marker-end="url(#a)"/>
+    <path d="M152,202 H188" marker-start="url(#a)" marker-end="url(#a)"/>
+    <path d="M532,202 H568" marker-start="url(#a)" marker-end="url(#a)"/>
+    <path d="M450,236 V276 H86 V240" marker-end="url(#a)"/>
+    <path d="M60,168 V81 H226" stroke="#c2410c" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  </g>
+  <g fill="#e8f1fc" stroke="#257de0" stroke-width="1.5">
+    <rect x="230" y="54" width="260" height="58" rx="6"/>
+    <rect x="20" y="170" width="130" height="66" rx="6"/>
+    <rect x="190" y="170" width="130" height="66" rx="6"/>
+    <rect x="400" y="170" width="130" height="66" rx="6"/>
+    <rect x="570" y="170" width="130" height="66" rx="6"/>
+  </g>
+  <g fill="#191919" font-size="14" text-anchor="middle">
+    <text x="360" y="26">Client</text>
+    <text x="360" y="79" font-weight="600">Frontend (not replicated)</text>
+    <text x="360" y="99" font-size="12.5">LRU cache + round robin + failover</text>
+    <text x="85" y="194" font-weight="600">catalog-1</text><text x="85" y="211" font-size="12.5">primary</text><text x="85" y="227" font-size="12.5">own database</text>
+    <text x="255" y="194" font-weight="600">catalog-2</text><text x="255" y="211" font-size="12.5">backup</text><text x="255" y="227" font-size="12.5">own database</text>
+    <text x="465" y="194" font-weight="600">order-1</text><text x="465" y="211" font-size="12.5">takes purchases</text><text x="465" y="227" font-size="12.5">own database</text>
+    <text x="635" y="194" font-weight="600">order-2</text><text x="635" y="211" font-size="12.5">takes purchases</text><text x="635" y="227" font-size="12.5">own database</text>
+    <text x="268" y="293" font-size="12.5">both order servers check and lower stock at the primary</text>
+    <text x="140" y="72" font-size="12.5">invalidate before write</text>
+  </g>
+</svg>

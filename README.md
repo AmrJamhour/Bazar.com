@@ -1,250 +1,103 @@
 # Bazar.com
 
-**Distributed and Operating Systems — Fall 2026**
-**Lab 1: Multi-tier Online Book Store**
+**Distributed and Operating Systems, Fall 2026**
+**Lab 2: Replication, Caching and Consistency**
 
-Bazar.com is a distributed online bookstore using a two-tier architecture with three independent REST-based microservices: one Frontend service and two backend services, Catalog and Order. The project demonstrates service-to-service communication, persistent data storage, Docker-based deployment, and basic concurrency handling.
+Bazar.com is a small online bookstore built from REST microservices. Lab 1 created the store with three services. Lab 2 adds an in-memory cache, two replicas of each backend service, load balancing and cache consistency.
 
-## 1. System Architecture
-
-The application consists of three services:
+![Architecture](docs/architecture.svg)
 
 | Service | Port | Responsibility |
 |---|---|---|
-| Frontend | 5000 | Entry point for client requests |
-| Catalog | 5001 | Book information, search, prices, and stock |
-| Order | 5002 | Purchase processing and order records |
+| `frontend` | 5000 | Receives all requests. Contains the LRU cache and the load balancer |
+| `catalog-1` (primary), `catalog-2` (backup) | 5001 | Books, prices and stock |
+| `order-1`, `order-2` | 5002 | Purchases and the order list |
 
-The Frontend communicates with the Catalog and Order services using HTTP REST APIs. The Order service communicates with Catalog to retrieve book information and update stock.
+Each replica has its own SQLite database in its own Docker volume. Only the frontend can be reached from outside Docker.
 
-The Catalog and Order services each maintain their own SQLite database, stored in persistent Docker named volumes.
+## Run it
 
-Only the Frontend service is exposed to the host.
-
-## 2. Technologies
-
-- Python 3.14
-- Flask
-- Gunicorn
-- SQLite
-- Docker and Docker Compose
-- HTTP REST APIs and JSON
-- Git and GitHub
-
-## 3. Project Structure
-
-```text
-Bazar.com/
-├── catalog/
-│   ├── app.py
-│   ├── database.py
-│   ├── Dockerfile
-│   └── requirements.txt
-├── order/
-│   ├── app.py
-│   ├── database.py
-│   ├── Dockerfile
-│   └── requirements.txt
-├── frontend/
-│   ├── app.py
-│   ├── Dockerfile
-│   └── requirements.txt
-├── tests/
-│   └── test_concurrency.py
-├── docs/
-│   ├── design-report.md
-│   └── sample-output.txt
-├── compose.yaml
-├── .gitignore
-└── README.md
-```
-
-## 4. Requirements
-
-Install Docker Engine with the Docker Compose plugin, or Docker Desktop with Linux container support.
-
-Make sure Docker is running before starting the application.
-
-A local Python virtual environment is optional for running the client-side concurrency test.
-
-## 5. Running the Application
-
-From the project directory, build and start the three services:
+You need Docker with the Compose plugin.
 
 ```bash
-docker compose up -d --build
-```
-
-Verify that all services are running:
-
-```bash
+docker compose up -d --build --wait
 docker compose ps
 ```
 
-The Frontend API is available at:
-
-`http://127.0.0.1:5000`
-
-View service logs:
+All five containers should be `healthy`. The store is at `http://127.0.0.1:5000`.
 
 ```bash
-docker compose logs --tail=50
+docker compose logs --tail=50     # see what the services are doing
+docker compose down               # stop, and keep all data
 ```
 
-Stop the application without deleting database data:
+**Do not use `docker compose down -v`** unless you want to delete all books and orders.
 
-```bash
-docker compose down
-```
+## REST API
 
-**Important:** Do not use `docker compose down -v` if you want to preserve the databases.
+| Method and path | Purpose |
+|---|---|
+| `GET /search/<topic>` | Books of a topic |
+| `GET /info/<id>` | Title, price, stock and version of a book |
+| `POST /purchase/<id>` | Buy one copy |
+| `PUT /update/<id>` | Change price or stock |
+| `GET /cache/stats` | Cache contents, hits, misses and invalidations |
+| `GET /replicas` | Which replicas are up, and how many requests each handled |
 
-## 6. REST API Endpoints
-
-### Search for Books
-
-```http
-GET /search/<topic>
-```
-
-Example:
+Examples:
 
 ```bash
 curl "http://127.0.0.1:5000/search/distributed%20systems"
-```
-
-Returns books matching the requested topic.
-
-### Retrieve Book Information
-
-```http
-GET /info/<item_id>
-```
-
-Example:
-
-```bash
 curl http://127.0.0.1:5000/info/2
+curl -X POST -H "Idempotency-Key: my-order-1" http://127.0.0.1:5000/purchase/2
+curl -X PUT -H "Content-Type: application/json" \
+     -d '{"price": 45, "quantity_change": 5}' http://127.0.0.1:5000/update/2
 ```
 
-Returns information including book ID, title, topic, price, and available quantity.
-
-### Purchase a Book
-
-```http
-POST /purchase/<item_id>
-```
-
-Example:
-
-```bash
-curl -X POST http://127.0.0.1:5000/purchase/2
-```
-
-A successful purchase decreases the available quantity by one and creates an order record.
-
-**Note:** Purchase requests modify persistent data.
-
-### Update Catalog Information
-
-The internal Catalog service provides:
-
-```http
-PUT /update/<item_id>
-```
-
-Example JSON request body:
-
-```json
-{
-  "quantity_change": 5
-}
-```
-
-The endpoint also supports updating a book's `price`.
-
-Catalog is accessible to other containers through the internal Docker network, rather than directly through a published host port.
-
-## 7. HTTP Status Codes
+The `Idempotency-Key` is optional. Sending a purchase again with the same key never buys a second copy. The `X-Served-By` response header shows who answered: `cache` or the name of a replica.
 
 | Status | Meaning |
 |---|---|
-| 200 | Successful request |
-| 400 | Invalid request data |
+| 200 | Success |
+| 400 | Invalid request |
 | 404 | Book not found |
-| 409 | Insufficient stock or conflicting inventory update |
+| 409 | Not enough stock |
+| 503 | A service is unavailable or busy |
+| 504 | The result of an update is unknown |
 
-Other errors may occur if a dependent service is unavailable.
+Services also use these internal paths: `/replicate`, `/orders`, `/health` and `/cache/invalidate/<id>`.
 
-## 8. Running the Concurrency Test
-
-The project includes:
-
-`tests/test_concurrency.py`
-
-The test sends two approximately simultaneous purchase requests for Book #4.
-
-**Safety requirement:** The test runs only when Book #4 has exactly one available copy.
-
-Install client test dependencies in a local Python environment if needed:
+## Tests
 
 ```bash
-python -m pip install requests
+python3 tests/test_cache.py       # the LRU cache alone, without Docker
+python3 tests/test_system.py      # 14 tests on real containers
+python3 tests/benchmark.py        # performance measurements
+bash tests/demo.sh                # short demonstration on the running store
 ```
 
-Run the test:
+The system tests and the benchmark start their own temporary copy of the store on port 5050, so they never change your data. They need only Python's standard library.
 
-```bash
-python tests/test_concurrency.py
+`tests/test_concurrency.py` is the original Lab 1 test. It needs the `requests` package and exactly one copy of book 4 in stock.
+
+## Documentation
+
+| File | Content |
+|---|---|
+| [docs/lab2-design-report.pdf](docs/lab2-design-report.pdf) ([source](docs/lab2-design-report.md)) | Design, tradeoffs, limitations and improvements |
+| [docs/performance.md](docs/performance.md) | Measurements, tables and graphs |
+| [docs/test-results.txt](docs/test-results.txt) | Output of the 14 tests |
+| [docs/lab2-sample-output.txt](docs/lab2-sample-output.txt) | Output of the running program |
+| [docs/design-report.pdf](docs/design-report.pdf), [docs/sample-output.txt](docs/sample-output.txt) | Lab 1 report and output |
+
+## Project structure
+
+```text
+Bazar.com/
+├── frontend/       app.py, cache.py (LRU), balancer.py (round robin)
+├── catalog/        app.py, database.py
+├── order/          app.py, database.py
+├── tests/          tests, benchmark and demonstration
+├── docs/           reports and results
+└── compose.yaml    the five services
 ```
-
-The expected result is one successful purchase, one rejected purchase, and final stock of zero.
-
-The test modifies the inventory and order database. It should therefore be run against disposable test data or a controlled test environment, not against production data.
-
-## 9. Persistence
-
-The Catalog and Order SQLite databases are stored using Docker named volumes.
-
-The application was tested by deleting and recreating the three containers without deleting their volumes. Existing book quantities and order records were preserved.
-
-## 10. Test Results
-
-The recorded two-request concurrency test produced:
-
-- One successful purchase (`HTTP 200`)
-- One rejected purchase (`HTTP 409`)
-- Final inventory of zero for the tested book
-- One additional completed order in the Order database
-
-This demonstrates correct behavior for that test case; it does not establish correctness under every possible concurrent workload.
-
-Additional execution examples are documented in:
-
-`docs/sample-output.txt`
-
-## 11. Design Documentation
-
-The system architecture, implementation choices, persistence strategy, concurrency handling, trade-offs, limitations, and possible future improvements are described in:
-
-`docs/design-report.md`
-
-## 12. Known Limitations
-
-Bazar.com is an educational prototype.
-
-- Catalog stock updates and Order database inserts are not part of one distributed transaction.
-- A failure between stock modification and order recording may cause inconsistent data.
-- Purchase requests do not currently use idempotency keys.
-- SQLite may become a bottleneck for workloads with many concurrent writes.
-- Authentication, payment integration, and production-grade monitoring are outside the current implementation.
-
-## 13. Future Improvements
-
-Potential improvements include automated integration and failure tests, improved recovery from partial transactions, request idempotency, database scalability, health checks, and centralized logging.
-
-## 14. Project Status
-
-Lab 1 core functionality, Docker deployment, persistence verification, and a controlled concurrency test have been implemented.
-
-Core REST operations, Docker deployment, database persistence, and controlled purchase concurrency have been verified. Execution evidence is provided in `docs/sample-output.txt`, with the final design report in `docs/design-report.pdf`.

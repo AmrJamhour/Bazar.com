@@ -1,0 +1,124 @@
+BAZAR.COM LAB 2 - SAMPLE OUTPUT (2026-12-15 23:39)
+
+=== Running containers ===
+SERVICE     STATUS
+catalog-1   Up 5 minutes (healthy)
+catalog-2   Up 5 minutes (healthy)
+frontend    Up 5 minutes (healthy)
+order-1     Up 5 minutes (healthy)
+order-2     Up 5 minutes (healthy)
+
+=== Round robin: searches alternate between the catalogs ===
+
+$ curl http://127.0.0.1:5000/search/distributed%20systems
+HTTP/1.1 200 OK
+X-Served-By: catalog-1:5001
+[{"id":1,"title":"How to get a good grade in DOS in 40 minutes a day"},{"id":2,"title":"RPCs for Noobs"},{"id":5,"title":"How to finish Project 3 on time"}]
+
+$ curl http://127.0.0.1:5000/search/undergraduate%20school
+HTTP/1.1 200 OK
+X-Served-By: catalog-2:5001
+[{"id":3,"title":"Xen and the Art of Surviving Undergraduate School"},{"id":4,"title":"Cooking for the Impatient Undergrad"},{"id":6,"title":"Why theory classes are so hard."},{"id":7,"title":"Spring in the Pioneer Valley"}]
+
+=== Reading twice: the second answer comes from the cache ===
+
+$ curl http://127.0.0.1:5000/info/1
+HTTP/1.1 200 OK
+X-Served-By: catalog-1:5001
+{"id":1,"price":50.0,"quantity":6,"title":"How to get a good grade in DOS in 40 minutes a day","topic":"distributed systems","version":5}
+
+$ curl http://127.0.0.1:5000/info/1
+HTTP/1.1 200 OK
+X-Served-By: cache
+{"id":1,"price":50.0,"quantity":6,"title":"How to get a good grade in DOS in 40 minutes a day","topic":"distributed systems","version":5}
+
+=== Purchase: stock falls by 1 and the cached copy is invalidated ===
+
+$ curl -X POST http://127.0.0.1:5000/purchase/1
+HTTP/1.1 200 OK
+X-Served-By: order-1:5002
+{"book_id":1,"message":"bought book How to get a good grade in DOS in 40 minutes a day","order_id":"96fbce77-e00a-4419-9fc5-248ea7131037","price":50.0,"remaining_quantity":5}
+
+$ curl http://127.0.0.1:5000/info/1
+HTTP/1.1 200 OK
+X-Served-By: catalog-2:5001
+{"id":1,"price":50.0,"quantity":5,"title":"How to get a good grade in DOS in 40 minutes a day","topic":"distributed systems","version":6}
+
+=== Catalog update: adds the copy back and invalidates again ===
+
+$ curl -X PUT -H Content-Type: application/json -d {"quantity_change": 1} http://127.0.0.1:5000/update/1
+HTTP/1.1 200 OK
+X-Served-By: catalog-1:5001
+{"id":1,"price":50.0,"quantity":6,"title":"How to get a good grade in DOS in 40 minutes a day","topic":"distributed systems","version":7}
+
+$ curl http://127.0.0.1:5000/info/1
+HTTP/1.1 200 OK
+X-Served-By: catalog-2:5001
+{"id":1,"price":50.0,"quantity":6,"title":"How to get a good grade in DOS in 40 minutes a day","topic":"distributed systems","version":7}
+
+=== Errors ===
+
+$ curl http://127.0.0.1:5000/info/99
+HTTP/1.1 404 NOT FOUND
+X-Served-By: catalog-1:5001
+{"error":"Book not found"}
+
+=== State of the replicas and the cache ===
+
+$ curl http://127.0.0.1:5000/replicas
+HTTP/1.1 200 OK
+{"catalog":{"catalog-1:5001":{"handled":4,"up":true},"catalog-2:5001":{"handled":3,"up":true}},"order":{"order-1:5002":{"handled":1,"up":true},"order-2:5002":{"handled":0,"up":true}}}
+
+$ curl http://127.0.0.1:5000/cache/stats
+HTTP/1.1 200 OK
+{"cached_books":[1],"capacity":5,"enabled":true,"evictions":0,"hits":1,"invalidations":2,"misses":4}
+
+=== Newest log lines: frontend ===
+INFO:app:PUT /update/1 handled by catalog-1:5001
+INFO:app:Book info requested: 1
+INFO:app:Cache MISS: book 1
+INFO:app:GET /info/1 handled by catalog-2:5001
+INFO:app:Cache INSERT: book 1
+INFO:app:Book info requested: 99
+INFO:app:Cache MISS: book 99
+INFO:app:GET /info/99 handled by catalog-1:5001
+
+=== Newest log lines: catalog-1 ===
+INFO:app:Catalog book updated: id=1, price=50.0, quantity=5, version=6
+INFO:app:Replicated: book=1, version=6
+INFO:app:Catalog update requested for book: 1
+INFO:app:Invalidation confirmed: book=1, version=7
+INFO:app:Catalog book updated: id=1, price=50.0, quantity=6, version=7
+INFO:app:Replicated: book=1, version=7
+INFO:app:Catalog book info requested: 99
+WARNING:app:Book not found: 99
+
+=== Newest log lines: catalog-2 ===
+[2026-12-15 21:34:25 +0000] [8] [INFO] Booting worker with pid: 8
+[2026-12-15 21:34:25 +0000] [1] [INFO] Control socket listening at /root/.gunicorn/gunicorn.ctl
+INFO:app:Catalog search requested: undergraduate school
+INFO:app:Catalog search completed: topic=undergraduate school, results=4
+INFO:app:Replica write received: 1 books changed
+INFO:app:Catalog book info requested: 1
+INFO:app:Replica write received: 1 books changed
+INFO:app:Catalog book info requested: 1
+
+=== Newest log lines: order-1 ===
+[2026-12-15 21:34:30 +0000] [1] [INFO] Listening at: http://0.0.0.0:5002 (1)
+[2026-12-15 21:34:30 +0000] [1] [INFO] Using worker: gthread
+[2026-12-15 21:34:30 +0000] [7] [INFO] Booting worker with pid: 7
+[2026-12-15 21:34:31 +0000] [8] [INFO] Booting worker with pid: 8
+[2026-12-15 21:34:31 +0000] [1] [INFO] Control socket listening at /root/.gunicorn/gunicorn.ctl
+WARNING:app:Peer sync failed (ConnectionError)
+INFO:app:bought book How to get a good grade in DOS in 40 minutes a day (order 96fbce77-e00a-4419-9fc5-248ea7131037)
+INFO:app:Replicated: order 96fbce77-e00a-4419-9fc5-248ea7131037
+
+=== Newest log lines: order-2 ===
+[2026-12-15 21:31:40 +0000] [1] [INFO] Shutting down: Master
+[2026-12-15 21:34:31 +0000] [1] [INFO] Starting gunicorn 25.3.0
+[2026-12-15 21:34:31 +0000] [1] [INFO] Listening at: http://0.0.0.0:5002 (1)
+[2026-12-15 21:34:31 +0000] [1] [INFO] Using worker: gthread
+[2026-12-15 21:34:31 +0000] [7] [INFO] Booting worker with pid: 7
+[2026-12-15 21:34:31 +0000] [8] [INFO] Booting worker with pid: 8
+[2026-12-15 21:34:31 +0000] [1] [INFO] Control socket listening at /root/.gunicorn/gunicorn.ctl
+INFO:app:Replica orders received: 1 added
