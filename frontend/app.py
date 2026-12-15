@@ -3,6 +3,7 @@ import logging
 import requests
 
 from flask import Flask, jsonify
+from cache import LRUCache
 
 app = Flask(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -15,6 +16,8 @@ ORDER_URL = os.environ.get(
     "ORDER_URL", "http://127.0.0.1:5002"
 ).rstrip("/")
 
+CACHE_ENABLED = os.environ.get("CACHE_ENABLED", "true").lower() == "true"
+cache = LRUCache(int(os.environ.get("CACHE_CAPACITY", "5")))
 
 def forward_request(service_url, path, method="GET"):
     try:
@@ -55,10 +58,33 @@ def search(topic):
 def info(item_id):
     app.logger.info("Book info requested: %s", item_id)
 
-    return forward_request(
+    if CACHE_ENABLED:
+        book = cache.get(item_id)
+
+        if book is not None:
+            app.logger.info("Cache HIT: book %s", item_id)
+            return jsonify(book), 200
+
+        app.logger.info("Cache MISS: book %s", item_id)
+
+    response, status = forward_request(
         CATALOG_URL,
         f"/info/{item_id}"
     )
+
+    if CACHE_ENABLED and status == 200:
+        evicted = cache.put(item_id, response.get_json())
+        app.logger.info("Cache INSERT: book %s", item_id)
+
+        if evicted is not None:
+            app.logger.info("Cache EVICT: book %s", evicted)
+
+    return response, status
+
+
+@app.route("/cache/stats", methods=["GET"])
+def cache_stats():
+    return jsonify({"enabled": CACHE_ENABLED, **cache.stats()}), 200
 
 
 @app.route("/purchase/<int:item_id>", methods=["POST"])
