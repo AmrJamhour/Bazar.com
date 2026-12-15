@@ -1,0 +1,21 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 320' width='720' height='320' role='img' aria-label='Average time of each operation'>
+<rect width='720' height='320' fill='#ffffff'/>
+<text x='20' y='32' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='17' font-weight='600' fill='#191919'>Average time of each operation</text>
+<text x='20' y='54' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='13' fill='#666666'>Cache enabled, one client, shorter is faster</text>
+<text x='198' y='111.0' text-anchor='end' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='14' fill='#191919'>Cache hit</text>
+<path d='M210,95.0 H218.9 q4,0 4,4 V113.0 q0,4 -4,4 H210 Z' fill='#257de0'/>
+<text x='230.9' y='111.0' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='14' fill='#191919'>1.44 ms</text>
+<text x='198' y='155.0' text-anchor='end' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='14' fill='#191919'>Miss after invalidation</text>
+<path d='M210,139.0 H245.6 q4,0 4,4 V157.0 q0,4 -4,4 H210 Z' fill='#257de0'/>
+<text x='257.6' y='155.0' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='14' fill='#191919'>4.43 ms</text>
+<text x='198' y='199.0' text-anchor='end' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='14' fill='#191919'>Invalidation message</text>
+<path d='M210,183.0 H225.1 q4,0 4,4 V201.0 q0,4 -4,4 H210 Z' fill='#257de0'/>
+<text x='237.1' y='199.0' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='14' fill='#191919'>2.14 ms</text>
+<text x='198' y='243.0' text-anchor='end' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='14' fill='#191919'>Catalog update</text>
+<path d='M210,227.0 H430.2 q4,0 4,4 V245.0 q0,4 -4,4 H210 Z' fill='#257de0'/>
+<text x='442.2' y='243.0' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='14' fill='#191919'>25.08 ms</text>
+<text x='198' y='287.0' text-anchor='end' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='14' fill='#191919'>Purchase</text>
+<path d='M210,271.0 H606.0 q4,0 4,4 V289.0 q0,4 -4,4 H210 Z' fill='#257de0'/>
+<text x='618.0' y='287.0' font-family='system-ui, Segoe UI, Arial, sans-serif' font-size='14' fill='#191919'>44.74 ms</text>
+<line x1='210' x2='210' y1='84' y2='304' stroke='#bdbdbd'/>
+</svg>
