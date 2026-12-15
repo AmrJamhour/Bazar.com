@@ -1,7 +1,9 @@
 
 import logging
+import os
 import sqlite3
 
+import requests
 from flask import Flask, jsonify, request
 from database import DB_PATH, init_db
 
@@ -10,8 +12,27 @@ app = Flask(__name__)
 # Configure application logging
 logging.basicConfig(level=logging.INFO)
 
+FRONTEND_URL = os.environ.get(
+    "FRONTEND_URL", "http://127.0.0.1:5000"
+).rstrip("/")
+
 # Initialize the catalog database
 init_db()
+
+
+# Tell the frontend to forget a book. Returns True only if it confirms.
+def invalidate_cache(item_id, new_version):
+    try:
+        response = requests.post(
+            f"{FRONTEND_URL}/cache/invalidate/{item_id}",
+            json={"version": new_version},
+            timeout=1
+        )
+        return response.status_code == 200
+
+    except requests.RequestException:
+        app.logger.exception("Cache invalidation failed: book %s", item_id)
+        return False
 
 
 # Search for books by topic
@@ -50,7 +71,7 @@ def book_info(item_id):
 
         book = conn.execute(
             """
-            SELECT id, title, topic, price, quantity
+            SELECT id, title, topic, price, quantity, version
             FROM books
             WHERE id = ?
             """,
@@ -102,11 +123,18 @@ def update_book(item_id):
             {"error": "Quantity change must be an integer"}
         ), 400
 
-    with sqlite3.connect(DB_PATH, timeout=10) as conn:
+    if abs(quantity_change) > 1_000_000:
+        return jsonify({"error": "Quantity change is too large"}), 400
+
+    with sqlite3.connect(DB_PATH, timeout=2) as conn:
         conn.row_factory = sqlite3.Row
 
         # Lock the write transaction before checking stock
-        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError:
+            app.logger.warning("Database busy, book %s not changed", item_id)
+            return jsonify({"error": "Catalog busy, nothing changed"}), 503
 
         book = conn.execute(
             "SELECT * FROM books WHERE id = ?",
@@ -130,13 +158,26 @@ def update_book(item_id):
             )
             return jsonify({"error": "Insufficient stock"}), 409
 
+        # Invalidate BEFORE writing. No confirmation means no write.
+        new_version = book["version"] + 1
+
+        if not invalidate_cache(item_id, new_version):
+            return jsonify({
+                "error": "Cache not invalidated, nothing changed"
+            }), 503
+
+        app.logger.info(
+            "Invalidation confirmed: book=%s, version=%s",
+            item_id, new_version
+        )
+
         conn.execute(
             """
             UPDATE books
-            SET price = ?, quantity = ?
+            SET price = ?, quantity = ?, version = ?
             WHERE id = ?
             """,
-            (new_price, new_quantity, item_id)
+            (new_price, new_quantity, new_version, item_id)
         )
 
         updated_book = conn.execute(
@@ -147,8 +188,9 @@ def update_book(item_id):
         conn.commit()
 
     app.logger.info(
-        "Catalog book updated: id=%s, price=%s, quantity=%s",
-        item_id, updated_book["price"], updated_book["quantity"]
+        "Catalog book updated: id=%s, price=%s, quantity=%s, version=%s",
+        item_id, updated_book["price"], updated_book["quantity"],
+        updated_book["version"]
     )
 
     return jsonify(dict(updated_book)), 200

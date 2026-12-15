@@ -10,4 +10,6 @@ COPY app.py cache.py ./
 
 EXPOSE 5000
 
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--worker-class", "gthread", "--workers", "1", "--threads", "16", "app:app"]
+# One process, so there is only one in-memory cache.
+# Threads let it serve many requests at the same time.
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--worker-class", "gthread", "--workers", "1", "--threads", "64", "app:app"]

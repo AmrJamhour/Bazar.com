@@ -1,9 +1,13 @@
+# Separate project name, so Lab 2 gets its own volumes
+# and the Lab 1 databases stay untouched
 name: bazar-lab2
+
 services:
   catalog:
     build: ./catalog
     environment:
       CATALOG_DB_PATH: /data/books.db
+      FRONTEND_URL: http://frontend:5000
     volumes:
       - catalog_data:/data
     expose:

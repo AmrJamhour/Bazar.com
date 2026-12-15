@@ -59,6 +59,12 @@ def purchase_book(item_id):
         if update_response.status_code == 404:
             return jsonify({"error": "Book not found"}), 404
 
+        # 503 means the Catalog changed nothing, so a retry is safe
+        if update_response.status_code == 503:
+            return jsonify({
+                "error": "Purchase not completed, please try again"
+            }), 503
+
         update_response.raise_for_status()
         updated_book = update_response.json()
 

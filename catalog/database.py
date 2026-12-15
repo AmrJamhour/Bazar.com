@@ -34,7 +34,10 @@ BOOKS = [
 
 
 def init_db():
-    with sqlite3.connect(DB_PATH) as conn:
+    with sqlite3.connect(DB_PATH, timeout=10) as conn:
+        # Two workers start together, so let only one set up at a time
+        conn.execute("BEGIN IMMEDIATE")
+
         conn.execute("""
             CREATE TABLE IF NOT EXISTS books (
                 id INTEGER PRIMARY KEY,
@@ -44,6 +47,14 @@ def init_db():
                 quantity INTEGER NOT NULL CHECK(quantity >= 0)
             )
         """)
+
+        # Databases created before Step 4 have no version column, so add it
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(books)")]
+
+        if "version" not in columns:
+            conn.execute(
+                "ALTER TABLE books ADD COLUMN version INTEGER NOT NULL DEFAULT 1"
+            )
 
         conn.executemany("""
             INSERT OR IGNORE INTO books
