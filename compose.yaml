@@ -71,7 +71,7 @@ services:
       CACHE_ENABLED: "true"
       CACHE_CAPACITY: "5"
     ports:
-      - "127.0.0.1:5000:5000"
+      - "127.0.0.1:${FRONTEND_PORT:-5000}:5000"
     depends_on:
       catalog-1:
         condition: service_healthy

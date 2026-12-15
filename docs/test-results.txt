@@ -1,0 +1,108 @@
+BAZAR.COM LAB 2 - SYSTEM TEST RESULTS
+Run on 2026-12-15 at 23:25:45
+
+Test 1: Normal catalog query
+   ok  search returns books 1, 2 and 5
+   ok  info/7 returns 'Spring in the Pioneer Valley'
+   ok  an unknown book returns 404
+   PASSED
+
+Test 2: Cache miss
+   ok  first request answered by catalog-2
+   ok  misses went up by 1
+   PASSED
+
+Test 3: Cache hit
+   ok  same request again answered by cache
+   ok  hits went up by 1
+   log frontend: INFO:app:Cache HIT: book 1
+   PASSED
+
+Test 4: Round Robin distribution
+   ok  catalog turns: catalog-1, catalog-2, catalog-1, catalog-2, catalog-1, catalog-2
+   ok  order turns: order-1, order-2, order-1, order-2, order-1, order-2
+   PASSED
+
+Test 5: Catalog replication
+   ok  catalog-1 database: price 55.0, quantity 9, version 2
+   ok  catalog-2 database: price 55.0, quantity 9, version 2
+   log catalog-1: INFO:app:Replicated: book=2, version=2
+   log catalog-2: INFO:app:Replica write received: 1 books changed
+   PASSED
+
+Test 6: Order replication
+   ok  order replicated-1, taken by order-1, is in both databases
+   ok  order replicated-2, taken by order-2, is in both databases
+   PASSED
+
+Test 7: Successful purchase, and the same purchase repeated
+   ok  200: bought book Why theory classes are so hard.
+   ok  same key again: already completed
+   ok  stock went from 10 to 9, only once
+   ok  exactly 1 order was saved
+   PASSED
+
+Test 8: Purchase when stock is zero
+   ok  409: Book out of stock
+   ok  stock is still 0
+   ok  no order was saved
+   PASSED
+
+Test 9: Cache invalidation after purchase
+   ok  before: the book is in the cache
+   ok  the cache was invalidated
+   ok  after: cache miss, read catalog-1
+   ok  then the fresh value is cached again
+   log catalog-1: INFO:app:Invalidation confirmed: book=1, version=2
+   log catalog-1: INFO:app:Catalog book updated: id=1, price=50.0, quantity=9, version=2
+   ok  invalidation was confirmed BEFORE the write
+   ok  fresh stock 9 (was 10)
+   PASSED
+
+Test 10: Cache invalidation after stock and price update
+   ok  before: the book is in the cache
+   ok  the cache was invalidated
+   ok  after: cache miss, read catalog-1
+   ok  then the fresh value is cached again
+   log catalog-1: INFO:app:Invalidation confirmed: book=1, version=3
+   log catalog-1: INFO:app:Catalog book updated: id=1, price=65.0, quantity=14, version=3
+   ok  invalidation was confirmed BEFORE the write
+   ok  fresh stock 14 (was 9), price 65
+   PASSED
+
+Test 11: Both replicas return the same data
+   ok  all 7 books are identical, including versions
+   ok  all 4 orders are on both order replicas
+   PASSED
+
+Test 12: Concurrent purchases: 30 customers, 10 copies
+   ok  answers: {200: 10, 409: 20}
+   ok  replicas are identical
+   ok  final stock is 0
+   ok  exactly 10 new orders
+   ok  149 reads at the same time, none older than a confirmed purchase
+   PASSED
+
+Test 13: Replica failure and failover
+   -- order-1 is killed during 10 purchases
+   ok  all 10 succeeded: order-1, order-2, order-1, order-2, order-2, order-2, order-2, order-2, order-2, order-2
+   ok  order-1 came back and caught up
+   ok  stock fell by exactly 10, with exactly 10 orders
+   -- catalog-2 (backup) is stopped
+   ok  reads still work
+   ok  writes still work
+   ok  catalog-2 came back and caught up
+   -- catalog-1 (primary) is stopped
+   ok  reads still work
+   ok  purchases are refused: Catalog service unavailable
+   ok  purchases work again after it returns
+   log frontend: WARNING:app:FAILOVER: no answer from order-1:5002 for POST /purchase/5 (ConnectionError)
+   PASSED
+
+Test 14: Data persistence after recreating all containers
+   ok  replicas are identical
+   ok  all containers were removed
+   ok  all 4 databases are unchanged (7 books, 25 orders)
+   PASSED
+
+RESULT: 14 of 14 tests passed
