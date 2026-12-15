@@ -29,13 +29,29 @@ services:
       - "5001"
     restart: unless-stopped
 
-  order:
+  order-1:
     build: ./order
     environment:
       CATALOG_URL: http://catalog-1:5001
       ORDER_DB_PATH: /data/orders.db
+      PEER_URL: http://order-2:5002
     volumes:
       - order_data:/data
+    expose:
+      - "5002"
+    depends_on:
+      - catalog-1
+      - catalog-2
+    restart: unless-stopped
+
+  order-2:
+    build: ./order
+    environment:
+      CATALOG_URL: http://catalog-1:5001
+      ORDER_DB_PATH: /data/orders.db
+      PEER_URL: http://order-1:5002
+    volumes:
+      - order2_data:/data
     expose:
       - "5002"
     depends_on:
@@ -47,7 +63,7 @@ services:
     build: ./frontend
     environment:
       CATALOG_URL: http://catalog-1:5001
-      ORDER_URL: http://order:5002
+      ORDER_URL: http://order-1:5002
       CACHE_ENABLED: "true"
       CACHE_CAPACITY: "5"
     ports:
@@ -55,10 +71,12 @@ services:
     depends_on:
       - catalog-1
       - catalog-2
-      - order
+      - order-1
+      - order-2
     restart: unless-stopped
 
 volumes:
   catalog_data:
   catalog2_data:
   order_data:
+  order2_data:

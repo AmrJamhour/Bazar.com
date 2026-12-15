@@ -1,6 +1,7 @@
 import os
 import logging
 from threading import BoundedSemaphore
+from uuid import uuid4
 
 import requests
 from flask import Flask, jsonify, request
@@ -27,7 +28,8 @@ cache = LRUCache(int(os.environ.get("CACHE_CAPACITY", "5")))
 backend_slots = BoundedSemaphore(48)
 
 
-def forward_request(service_url, path, method="GET", body=None):
+def forward_request(service_url, path, method="GET", body=None,
+                    headers=None):
     if not backend_slots.acquire(blocking=False):
         return jsonify({"error": "Server busy, try again"}), 503
 
@@ -36,7 +38,8 @@ def forward_request(service_url, path, method="GET", body=None):
             method,
             f"{service_url}{path}",
             json=body,
-            timeout=15
+            headers=headers,
+            timeout=20
         )
 
         data = response.json()
@@ -141,12 +144,15 @@ def cache_stats():
 
 @app.route("/purchase/<int:item_id>", methods=["POST"])
 def purchase(item_id):
-    app.logger.info("Purchase requested: %s", item_id)
+    # The same key always means the same purchase, so a retry is safe
+    key = request.headers.get("Idempotency-Key") or str(uuid4())
+    app.logger.info("Purchase requested: %s (key %s)", item_id, key)
 
     return forward_request(
         ORDER_URL,
         f"/purchase/{item_id}",
-        method="POST"
+        method="POST",
+        headers={"Idempotency-Key": key}
     )
 
 

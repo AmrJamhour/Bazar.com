@@ -62,6 +62,15 @@ def init_db():
             VALUES (?, ?, ?, ?, ?)
         """, BOOKS)
 
+        # Updates already done, so a repeated request is not applied twice
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS operations (
+                id TEXT PRIMARY KEY,
+                book_id INTEGER NOT NULL,
+                result TEXT NOT NULL
+            )
+        """)
+
         conn.commit()
 
     print("Catalog database initialized successfully!")

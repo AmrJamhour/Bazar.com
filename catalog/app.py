@@ -1,4 +1,5 @@
 
+import json
 import logging
 import os
 import sqlite3
@@ -28,6 +29,9 @@ PEER_URL = os.environ.get("PEER_URL", "").rstrip("/")
 
 SYNC_SECONDS = 5
 
+# False while the peer is down, so writes do not wait for a dead replica
+peer_is_up = True
+
 # Initialize the catalog database
 init_db()
 
@@ -49,7 +53,9 @@ def invalidate_cache(item_id, new_version):
 
 # Copy a finished write to the other replica
 def replicate(book):
-    if not PEER_URL:
+    global peer_is_up
+
+    if not PEER_URL or not peer_is_up:
         return
 
     try:
@@ -63,6 +69,7 @@ def replicate(book):
 
     except requests.RequestException as error:
         # The write stays valid here. The peer catches up in sync_with_peer.
+        peer_is_up = False
         app.logger.warning(
             "Replication failed: book=%s, version=%s (%s)",
             book["id"], book["version"], type(error).__name__
@@ -71,27 +78,33 @@ def replicate(book):
 
 # Fetch anything this replica missed while it was down or unreachable
 def sync_with_peer():
+    global peer_is_up
+
     try:
         response = requests.get(f"{PEER_URL}/replicate", timeout=2)
         response.raise_for_status()
         changed = apply_newer_books(response.json())
+        peer_is_up = True
 
         if changed:
             app.logger.info("Caught up with peer: %s books changed", changed)
 
     except (requests.RequestException, ValueError, sqlite3.Error) as error:
+        peer_is_up = False
         app.logger.warning("Peer sync failed (%s)", type(error).__name__)
 
 
+# Runs in the background. If startup waited for the peer instead, two
+# replicas starting together would wait for each other (deadlock).
 def sync_forever():
     while True:
-        time.sleep(SYNC_SECONDS)
         sync_with_peer()
+
+        # Check a missing peer more often, so copying resumes quickly
+        time.sleep(SYNC_SECONDS if peer_is_up else 1)
 
 
 if PEER_URL:
-    # Catch up once before serving requests, then keep checking
-    sync_with_peer()
     Thread(target=sync_forever, daemon=True).start()
 
 
@@ -197,7 +210,7 @@ def update_book(item_id):
         app.logger.warning("Invalid JSON for book update: %s", item_id)
         return jsonify({"error": "A JSON object is required"}), 400
 
-    allowed_fields = {"price", "quantity_change"}
+    allowed_fields = {"price", "quantity_change", "operation_id"}
 
     if not data or set(data) - allowed_fields:
         app.logger.warning("Invalid update fields for book: %s", item_id)
@@ -227,6 +240,12 @@ def update_book(item_id):
     if abs(quantity_change) > 1_000_000:
         return jsonify({"error": "Quantity change is too large"}), 400
 
+    # Optional ID that makes this update safe to repeat
+    operation_id = data.get("operation_id")
+
+    if operation_id is not None and not isinstance(operation_id, str):
+        return jsonify({"error": "Operation ID must be text"}), 400
+
     if not IS_PRIMARY:
         return forward_to_primary(item_id, data)
 
@@ -239,6 +258,21 @@ def update_book(item_id):
         except sqlite3.OperationalError:
             app.logger.warning("Database busy, book %s not changed", item_id)
             return jsonify({"error": "Catalog busy, nothing changed"}), 503
+
+        # Already done? Return the first result and change nothing.
+        done = conn.execute(
+            "SELECT book_id, result FROM operations WHERE id = ?",
+            (operation_id,)
+        ).fetchone()
+
+        if done is not None:
+            if done["book_id"] != item_id:
+                return jsonify({
+                    "error": "Operation ID was used for another book"
+                }), 400
+
+            app.logger.info("Repeated operation ignored: %s", operation_id)
+            return jsonify(json.loads(done["result"])), 200
 
         book = conn.execute(
             "SELECT * FROM books WHERE id = ?",
@@ -288,6 +322,13 @@ def update_book(item_id):
             "SELECT * FROM books WHERE id = ?",
             (item_id,)
         ).fetchone()
+
+        # Same transaction as the stock change: both are saved or neither
+        if operation_id is not None:
+            conn.execute(
+                "INSERT INTO operations (id, book_id, result) VALUES (?, ?, ?)",
+                (operation_id, item_id, json.dumps(dict(updated_book)))
+            )
 
         conn.commit()
 
