@@ -67,6 +67,32 @@ def init_db():
     print("Catalog database initialized successfully!")
 
 
+# Every row of this replica, used by the other replica to catch up
+def read_all_books():
+    with sqlite3.connect(DB_PATH, timeout=2) as conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(row) for row in conn.execute("SELECT * FROM books")]
+
+
+# Save rows sent by the other replica, but only if they are newer than ours.
+# Duplicates and late messages have an old version, so they change nothing.
+def apply_newer_books(books):
+    with sqlite3.connect(DB_PATH, timeout=2) as conn:
+        conn.executemany("""
+            INSERT INTO books (id, title, topic, price, quantity, version)
+            VALUES (:id, :title, :topic, :price, :quantity, :version)
+            ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                topic = excluded.topic,
+                price = excluded.price,
+                quantity = excluded.quantity,
+                version = excluded.version
+            WHERE excluded.version > books.version
+        """, books)
+
+        return conn.total_changes
+
+
 if __name__ == "__main__":
     init_db()
 

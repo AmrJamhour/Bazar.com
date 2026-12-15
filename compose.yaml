@@ -3,10 +3,12 @@
 name: bazar-lab2
 
 services:
-  catalog:
+  catalog-1:
     build: ./catalog
     environment:
       CATALOG_DB_PATH: /data/books.db
+      CATALOG_ROLE: primary
+      PEER_URL: http://catalog-2:5001
       FRONTEND_URL: http://frontend:5000
     volumes:
       - catalog_data:/data
@@ -14,33 +16,49 @@ services:
       - "5001"
     restart: unless-stopped
 
+  catalog-2:
+    build: ./catalog
+    environment:
+      CATALOG_DB_PATH: /data/books.db
+      CATALOG_ROLE: backup
+      PEER_URL: http://catalog-1:5001
+      FRONTEND_URL: http://frontend:5000
+    volumes:
+      - catalog2_data:/data
+    expose:
+      - "5001"
+    restart: unless-stopped
+
   order:
     build: ./order
     environment:
-      CATALOG_URL: http://catalog:5001
+      CATALOG_URL: http://catalog-1:5001
       ORDER_DB_PATH: /data/orders.db
     volumes:
       - order_data:/data
     expose:
       - "5002"
     depends_on:
-      - catalog
+      - catalog-1
+      - catalog-2
     restart: unless-stopped
 
   frontend:
     build: ./frontend
     environment:
-      CATALOG_URL: http://catalog:5001
+      CATALOG_URL: http://catalog-1:5001
       ORDER_URL: http://order:5002
       CACHE_ENABLED: "true"
       CACHE_CAPACITY: "5"
     ports:
       - "127.0.0.1:5000:5000"
     depends_on:
-      - catalog
+      - catalog-1
+      - catalog-2
       - order
     restart: unless-stopped
 
 volumes:
   catalog_data:
+  catalog2_data:
   order_data:

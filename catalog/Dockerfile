@@ -10,4 +10,6 @@ COPY app.py database.py ./
 
 EXPOSE 5001
 
-CMD ["gunicorn", "--bind", "0.0.0.0:5001", "--workers", "2", "app:app"]
+# Threads let a replica accept a message from its peer while its other
+# requests are waiting for that same peer (no deadlock).
+CMD ["gunicorn", "--bind", "0.0.0.0:5001", "--worker-class", "gthread", "--workers", "2", "--threads", "16", "app:app"]

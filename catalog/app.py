@@ -2,10 +2,14 @@
 import logging
 import os
 import sqlite3
+import time
+from threading import Thread
 
 import requests
 from flask import Flask, jsonify, request
-from database import DB_PATH, init_db
+from urllib3.exceptions import NewConnectionError
+
+from database import DB_PATH, apply_newer_books, init_db, read_all_books
 
 app = Flask(__name__)
 
@@ -15,6 +19,14 @@ logging.basicConfig(level=logging.INFO)
 FRONTEND_URL = os.environ.get(
     "FRONTEND_URL", "http://127.0.0.1:5000"
 ).rstrip("/")
+
+# The primary decides the order of all writes. The backup forwards writes to it.
+IS_PRIMARY = os.environ.get("CATALOG_ROLE", "primary") == "primary"
+
+# Address of the other catalog replica (empty means there is none)
+PEER_URL = os.environ.get("PEER_URL", "").rstrip("/")
+
+SYNC_SECONDS = 5
 
 # Initialize the catalog database
 init_db()
@@ -33,6 +45,95 @@ def invalidate_cache(item_id, new_version):
     except requests.RequestException:
         app.logger.exception("Cache invalidation failed: book %s", item_id)
         return False
+
+
+# Copy a finished write to the other replica
+def replicate(book):
+    if not PEER_URL:
+        return
+
+    try:
+        requests.post(
+            f"{PEER_URL}/replicate", json=[book], timeout=1
+        ).raise_for_status()
+
+        app.logger.info(
+            "Replicated: book=%s, version=%s", book["id"], book["version"]
+        )
+
+    except requests.RequestException as error:
+        # The write stays valid here. The peer catches up in sync_with_peer.
+        app.logger.warning(
+            "Replication failed: book=%s, version=%s (%s)",
+            book["id"], book["version"], type(error).__name__
+        )
+
+
+# Fetch anything this replica missed while it was down or unreachable
+def sync_with_peer():
+    try:
+        response = requests.get(f"{PEER_URL}/replicate", timeout=2)
+        response.raise_for_status()
+        changed = apply_newer_books(response.json())
+
+        if changed:
+            app.logger.info("Caught up with peer: %s books changed", changed)
+
+    except (requests.RequestException, ValueError, sqlite3.Error) as error:
+        app.logger.warning("Peer sync failed (%s)", type(error).__name__)
+
+
+def sync_forever():
+    while True:
+        time.sleep(SYNC_SECONDS)
+        sync_with_peer()
+
+
+if PEER_URL:
+    # Catch up once before serving requests, then keep checking
+    sync_with_peer()
+    Thread(target=sync_forever, daemon=True).start()
+
+
+# The backup sends every write to the primary and returns its answer
+def forward_to_primary(item_id, data):
+    app.logger.info("Forwarding update to primary: book %s", item_id)
+
+    try:
+        response = requests.put(
+            f"{PEER_URL}/update/{item_id}", json=data, timeout=7
+        )
+        return jsonify(response.json()), response.status_code
+
+    except (requests.RequestException, ValueError) as error:
+        app.logger.exception("Primary catalog unavailable")
+
+        # If we never connected, the primary cannot have changed anything
+        cause = getattr(error.args[0], "reason", None) if error.args else None
+
+        if isinstance(error, requests.ConnectTimeout) or isinstance(
+            cause, NewConnectionError
+        ):
+            return jsonify({
+                "error": "Primary catalog unavailable, nothing changed"
+            }), 503
+
+        return jsonify({"error": "Update outcome unknown"}), 504
+
+
+# Internal: the other replica reads our data (GET) or sends a write (POST).
+# This only saves locally and never sends anything on, so no loops.
+@app.route("/replicate", methods=["GET"])
+def send_all_books():
+    return jsonify(read_all_books()), 200
+
+
+@app.route("/replicate", methods=["POST"])
+def receive_books():
+    changed = apply_newer_books(request.get_json())
+    app.logger.info("Replica write received: %s books changed", changed)
+
+    return jsonify({"changed": changed}), 200
 
 
 # Search for books by topic
@@ -126,6 +227,9 @@ def update_book(item_id):
     if abs(quantity_change) > 1_000_000:
         return jsonify({"error": "Quantity change is too large"}), 400
 
+    if not IS_PRIMARY:
+        return forward_to_primary(item_id, data)
+
     with sqlite3.connect(DB_PATH, timeout=2) as conn:
         conn.row_factory = sqlite3.Row
 
@@ -192,6 +296,9 @@ def update_book(item_id):
         item_id, updated_book["price"], updated_book["quantity"],
         updated_book["version"]
     )
+
+    # Saved here and unlocked, so now copy it to the backup, then answer
+    replicate(dict(updated_book))
 
     return jsonify(dict(updated_book)), 200
 

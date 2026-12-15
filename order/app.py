@@ -50,7 +50,7 @@ def purchase_book(item_id):
         update_response = requests.put(
             f"{CATALOG_URL}/update/{item_id}",
             json={"quantity_change": -1},
-            timeout=5
+            timeout=8
         )
 
         if update_response.status_code == 409:
