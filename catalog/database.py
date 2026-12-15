@@ -20,7 +20,16 @@ BOOKS = [
      "undergraduate school", 40, 8),
 
     (4, "Cooking for the Impatient Undergrad",
-     "undergraduate school", 30, 12)
+     "undergraduate school", 30, 12),
+
+    (5, "How to finish Project 3 on time",
+     "distributed systems", 45, 10),
+
+    (6, "Why theory classes are so hard.",
+     "undergraduate school", 35, 10),
+
+    (7, "Spring in the Pioneer Valley",
+     "undergraduate school", 25, 10)
 ]
 
 
