@@ -40,8 +40,10 @@ services:
     expose:
       - "5002"
     depends_on:
-      - catalog-1
-      - catalog-2
+      catalog-1:
+        condition: service_healthy
+      catalog-2:
+        condition: service_healthy
     restart: unless-stopped
 
   order-2:
@@ -55,8 +57,10 @@ services:
     expose:
       - "5002"
     depends_on:
-      - catalog-1
-      - catalog-2
+      catalog-1:
+        condition: service_healthy
+      catalog-2:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:
@@ -69,10 +73,14 @@ services:
     ports:
       - "127.0.0.1:5000:5000"
     depends_on:
-      - catalog-1
-      - catalog-2
-      - order-1
-      - order-2
+      catalog-1:
+        condition: service_healthy
+      catalog-2:
+        condition: service_healthy
+      order-1:
+        condition: service_healthy
+      order-2:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

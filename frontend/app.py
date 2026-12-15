@@ -169,6 +169,12 @@ def update(item_id):
     )
 
 
+# Used by Docker to check that the frontend can serve requests
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({"status": "ok"}), 200
+
+
 # Show which replicas are up and how many requests each one handled
 @app.route("/replicas", methods=["GET"])
 def replicas():
